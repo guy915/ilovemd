@@ -1,0 +1,81 @@
+name: Deploy Modal Backend
+
+# Runs only for code that is already on main, never for pull requests, so a pull request
+# can't reach the Modal token.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'modal-deployment/**'
+      - '!modal-deployment/tests/**'
+      - '!modal-deployment/requirements-dev.txt'
+      - '!modal-deployment/README.md'
+      - '.github/workflows/deploy-modal.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never stop one halfway
+concurrency:
+  group: deploy-modal
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Modal
+    # Off until the variable is set, so a copy of this repository without a Modal token doesn't fail
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_CONVERTER == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # A change to requirements.txt rebuilds the image
+    environment: modal-production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.14 (matches the Modal image)
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+
+      # In its own environment: the tests replace `modal` with a fake
+      - name: Run backend tests
+        working-directory: modal-deployment
+        run: |
+          python -m venv "$RUNNER_TEMP/tests"
+          "$RUNNER_TEMP/tests/bin/pip" install -q -r requirements-dev.txt
+          "$RUNNER_TEMP/tests/bin/python" -m pytest tests -q
+
+      - name: Install Modal
+        run: pip install modal==1.7.1
+
+      # On a real GPU, but in a temporary app: if this fails, the live backend stays as it is
+      - name: Convert a test PDF with the new code
+        env: &modal-token
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "::error::The MODAL_TOKEN_ID and MODAL_TOKEN_SECRET secrets are missing"
+            exit 1
+          fi
+          modal run modal-deployment/modal_app.py
+
+      - name: Deploy
+        env: *modal-token
+        run: modal deploy modal-deployment/modal_app.py
+
+      - name: Save the memory of a GPU container, for fast starts
+        env: *modal-token
+        run: python modal-deployment/make_snapshot.py
+
+      # The first request starts a container, so allow it some time
+      - name: Check that the backend answers
+        run: >
+          curl --fail --silent --show-error --max-time 120
+          --retry 5 --retry-delay 10 --retry-all-errors
+          "${{ vars.CONVERTER_URL }}/health"
