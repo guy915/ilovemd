@@ -112,7 +112,6 @@ READER_OPTIONS = {
     "startup_timeout": 900,
     # Idle time is billed like work. It costs about as much as starting again.
     "scaledown_window": 20,
-    "max_containers": 2,  # Hard cap on parallel GPUs of one type (cost limit)
 }
 
 
@@ -155,14 +154,15 @@ class Reader:
 
 # Two classes and not one with both types: then Modal chooses the type, and a visitor waited minutes
 # for the one without a snapshot, while the other had one. convert_pdf uses the first that is ready.
-# The second GPU of a type starts when there are more pages than one can read at the same time.
-@app.cls(gpu="L40S", **READER_OPTIONS)  # $1.99 per hour, and twice as fast as an A10
+# Another GPU of a type starts when there are more pages than the others can read at the same time.
+# max_containers is the hard cap. Each extra GPU is also paid for its start and for its idle time.
+@app.cls(gpu="L40S", max_containers=4, **READER_OPTIONS)  # $1.99 per hour, and twice as fast as an A10
 @modal.concurrent(max_inputs=PAGES_PER_GPU)
 class PageReader(Reader):
     pass
 
 
-@app.cls(gpu="A10", **READER_OPTIONS)  # $0.99 per hour
+@app.cls(gpu="A10", max_containers=2, **READER_OPTIONS)  # $0.99 per hour
 @modal.concurrent(max_inputs=PAGES_PER_GPU)
 class SparePageReader(Reader):
     pass
@@ -178,7 +178,7 @@ with converter_image.imports():
 @app.function(
     image=converter_image,
     region=REGION,
-    # Makes the pictures faster than two GPUs read them
+    # Makes the pictures faster than four GPUs read them
     cpu=4,
     memory=2048,
     timeout=7200,  # Safe buffer for very large or complex academic PDFs

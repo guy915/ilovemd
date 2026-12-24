@@ -39,7 +39,7 @@ When a change to the converter reaches `main`, `.github/workflows/deploy-modal.y
 [Marker](https://github.com/datalab-to/marker) runs in its `vllm` mode: the Surya OCR model reads every page in full. Two kinds of containers share the work:
 
 - **`convert_pdf`** has no GPU and converts one PDF. It sends a picture of each page to the GPU as soon as it is ready, then builds the Markdown and sends the requests to Gemini, if the visitor uses it. So this work never uses GPU time, and a crash or a cancelled conversion doesn't affect another PDF.
-- **`PageReader`** has the GPU (an L40S), where vLLM serves the model. It reads up to 64 pages at the same time, from any PDF. When there are more pages, a second GPU starts and shares them. The website starts the first GPU when a visitor adds files, with `/start-gpu`, so it is often ready before the upload is.
+- **`PageReader`** has the GPU (an L40S), where vLLM serves the model. It reads up to 64 pages at the same time, from any PDF. When there are more pages, up to three more GPUs start and share them. The website starts the first GPU when a visitor adds files, with `/start-gpu`, so it is often ready before the upload is.
 
 `tidy.py` corrects what the model and Marker get wrong in lists, checkboxes and the spaces around formulas. `processors.py` replaces two of Marker's Gemini steps: a picture that comes back on many pages is described once, and a corrected equation is not used if it only leaves something out.
 
@@ -48,7 +48,7 @@ When a change to the converter reaches `main`, `.github/workflows/deploy-modal.y
 vLLM needs about 2 minutes to start, so `PageReader` starts from a [snapshot of its memory](https://modal.com/docs/guide/memory-snapshots), including the GPU's. Modal makes one when a new version runs for the first time, and again on each of the 2 or 3 types of machines with the same GPU. So that nobody waits for that:
 
 - `make_snapshot.py` starts each GPU after a deploy until three starts in a row are fast. Don't deploy more often than needed.
-- There is a second reader, `SparePageReader`, with an A10. When the first isn't ready after 10 seconds, `gpus.py` starts the other one too, and the PDF goes to the one that is ready first. The slow one finishes its start, so its snapshot is there the next time.
+- There is a second reader, `SparePageReader`, with an A10. When the first one isn't ready after 10 seconds, `gpus.py` starts the other one too, and each page goes to the best one that is ready. The slow one finishes its start, reads the rest of a long PDF, and has its snapshot the next time.
 
 ### Files
 
@@ -70,7 +70,7 @@ vLLM needs about 2 minutes to start, so `PageReader` starts from a [snapshot of 
 
 ## Limits and data
 
-The converter accepts only tokens that the website signed. Each works once and for at most 15 minutes. The limits are 20 conversions an hour for one network, 150 a day in total, and 3 hours of GPU time a day and 10 a month. They are in `access.py`; at most 2 GPUs of each type run at once, which `modal_app.py` sets. GPU time counts while a GPU reads pages, not while it starts or waits, and conversions that were already accepted can go over the limit.
+The converter accepts only tokens that the website signed. Each works once and for at most 15 minutes. The limits are 20 conversions an hour for one network, 150 a day in total, and 3 hours of GPU time a day and 10 a month. They are in `access.py`; at most 4 L40S and 2 A10 GPUs run at once, which `modal_app.py` sets. GPU time counts while a GPU reads pages, not while it starts or waits, and conversions that were already accepted can go over the limit.
 
 Set a [spending limit](https://modal.com/docs/guide/budgets) in Modal too.
 
