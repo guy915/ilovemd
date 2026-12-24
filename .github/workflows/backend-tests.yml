@@ -1,0 +1,39 @@
+name: Modal Backend Tests
+
+# Pull requests only: on main, deploy-modal.yml runs the same tests before it deploys
+on:
+  pull_request:
+    paths:
+      - 'modal-deployment/**'
+      - '.github/workflows/backend-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Modal Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Setup Python 3.14 (matches the Modal image)
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+          cache: 'pip'
+          cache-dependency-path: modal-deployment/requirements-dev.txt
+
+      - name: Install test dependencies
+        run: pip install -r modal-deployment/requirements-dev.txt
+
+      - name: Run tests
+        working-directory: modal-deployment
+        run: python -m pytest tests -q

@@ -1,0 +1,70 @@
+name: Health Check
+
+# Is the live site up, can it sign tokens, and is the converter there? Converts nothing (no GPU cost).
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  health:
+    name: Check the live site and converter
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check
+        env:
+          SITE: https://ilovemd.app
+          # The same address as NEXT_PUBLIC_CONVERTER_URL on Vercel
+          CONVERTER: ${{ vars.CONVERTER_URL }}
+        run: |
+          failed=0
+          fail() { echo "::error::$1"; failed=1; }
+
+          # Saves the body and headers, and sets $status
+          request() {
+            status=$(curl --silent --show-error --location --max-time 30 \
+              --retry 3 --retry-delay 5 --retry-all-errors \
+              --dump-header headers --output body --write-out '%{http_code}' "$@") || true
+          }
+
+          # Vercel may challenge visitors from data centres: nothing to learn then, but not an outage
+          challenged() {
+            [ "$status" = 403 ] && grep -qi '^x-vercel-mitigated: *challenge' headers &&
+              echo "::warning::$1: Vercel challenged this runner, not checked"
+          }
+
+          for path in / /pdf-to-markdown /merge-markdown /help; do
+            rm -f headers body
+            request "$SITE$path"
+            challenged "$path" && continue
+            if [ "$status" != 200 ]; then fail "$path answered $status"
+            elif ! grep -q iLoveMD body; then fail "$path does not mention iLoveMD"
+            else echo "ok $path"
+            fi
+          done
+
+          # The body holds a token: never print it
+          rm -f headers body
+          request --request POST --data '' "$SITE/api/marker/token"
+          if ! challenged /api/marker/token; then
+            if [ "$status" = 200 ] && jq -e '.success == true and .token != null' body > /dev/null; then
+              echo "ok /api/marker/token"
+            else
+              fail "/api/marker/token answered $status without a token"
+            fi
+          fi
+
+          rm -f headers body
+          request --max-time 60 "$CONVERTER/health"
+          if [ "$status" = 200 ] && jq -e '.status == "online"' body > /dev/null; then
+            echo "ok converter /health"
+          else
+            fail "The converter's /health answered $status, not online"
+          fi
+
+          rm -f headers body
+          exit "$failed"

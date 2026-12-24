@@ -1,0 +1,7 @@
+# Test-only dependencies for modal-deployment/tests (marker-pdf and modal are
+# faked, so they are deliberately not listed). Python 3.14.
+#   python -m pytest tests -q
+pytest==9.2.0
+fastapi==0.168.4
+httpx==0.29.0
+python-multipart==0.0.37
