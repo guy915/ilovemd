@@ -45,12 +45,13 @@ def test_ready_reader_gets_the_pages(gpus, readers):
     assert not readers[1].started.is_set()
 
 
-def test_spare_reader_replaces_a_slow_one(gpus, readers):
+def test_spare_reader_replaces_a_slow_one(gpus, readers, wait_for):
     readers[1].ready.set()
     ask = gpus.FirstReadyReader(readers)
     assert ask.spawn("page 1") == ("spare", "page 1")
+    # The better one reads the rest
     readers[0].ready.set()
-    assert ask.spawn("page 2") == ("spare", "page 2")
+    wait_for(lambda: ask.spawn("page 2") == ("first", "page 2"))
 
 
 def test_first_reader_can_still_be_ready_first(gpus, readers):

@@ -48,7 +48,7 @@ When a change to the converter reaches `main`, `.github/workflows/deploy-modal.y
 vLLM needs about 2 minutes to start, so `PageReader` starts from a [snapshot of its memory](https://modal.com/docs/guide/memory-snapshots), including the GPU's. Modal makes one when a new version runs for the first time, and again on each of the 2 or 3 types of machines with the same GPU. So that nobody waits for that:
 
 - `make_snapshot.py` starts each GPU after a deploy until three starts in a row are fast. Don't deploy more often than needed.
-- There is a second reader, `SparePageReader`, with an A10. When the first isn't ready after 10 seconds, `gpus.py` starts the other one too, and the PDF goes to the one that is ready first. The slow one finishes its start, so its snapshot is there the next time.
+- There is a second reader, `SparePageReader`, with an A10. When the first one isn't ready after 10 seconds, `gpus.py` starts the other one too, and each page goes to the best one that is ready. The slow one finishes its start, reads the rest of a long PDF, and has its snapshot the next time.
 
 ### Files
 
