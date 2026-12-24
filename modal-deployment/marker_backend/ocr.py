@@ -20,8 +20,8 @@ from surya.settings import settings
 
 from .conversion import OcrError
 
-# More than one GPU reads at a time, so that a long PDF starts the second one
-MAX_PAGES_AT_ONCE = 128
+# As many as four GPUs read at a time, so that a long PDF starts all of them
+MAX_PAGES_AT_ONCE = 256
 # A larger picture is sent as PNG, so that the GPU container doesn't wait for the network
 MAX_TIFF_BYTES = 3_000_000
 

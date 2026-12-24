@@ -28,7 +28,7 @@ export function createModalService(geminiApiKey: string | null): ConversionServi
       phaseMs: MARKER_CONFIG.POLLING.FREE_INTERVAL_PHASE_MS,
     },
     batch: {
-      // They share 2 GPUs, so more files at once would not be faster
+      // They share the GPUs, so more files at once would not be faster
       maxConcurrent: 16,
       maxRetries: MARKER_CONFIG.BATCH.MAX_RETRIES,
     },

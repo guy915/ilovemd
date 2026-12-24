@@ -16,11 +16,14 @@ def test_web_function_has_the_token_secret(modal_app):
 
 
 def test_gpu_cost_limits(modal_app):
-    for reader, gpu in ((modal_app.PageReader, "L40S"), (modal_app.SparePageReader, "A10")):
+    for reader, gpu, limit in (
+        (modal_app.PageReader, "L40S", 4),
+        (modal_app.SparePageReader, "A10", 2),
+    ):
         options = reader.modal_options
         # One type each, so that a slow start of one doesn't hold up the other
         assert options["gpu"] == gpu
-        assert options["max_containers"] == 2
+        assert options["max_containers"] == limit
         assert options["scaledown_window"] == 20
         assert reader.concurrency == {"max_inputs": 64}
         # Without the snapshot, each new GPU container costs 3 minutes
